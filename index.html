@@ -2,78 +2,90 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Windy site finder</title>
-<meta name="claude:search" content="A map tool for checking farm wind turbine sites in Ireland against the planning exemption rules. Tap a spot to see height, contours, five years of wind data, setback flags, estimated output and payback. Save parcels and turbine types to compare.">
+<meta name="claude:search" content="A full-screen map tool for checking farm wind turbine sites in Ireland against the planning exemption rules. Tap or search a place or coordinates, draw the land boundary, and see the legal zone, five years of wind data, flags, estimated output and payback on swipeable cards.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#aaa);--line:light-dark(#d6d2cc,#3a3530);--acc:#c8371e;--ok:#2e7d32;--warn:#d98a00;--bad:#c8371e}
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--panel:light-dark(#fff,#211e1b);--ink:light-dark(#111,#eee);--mute:light-dark(#666,#aaa);--line:light-dark(#d6d2cc,#3a3530);--acc:#c8371e;--ok:#2e7d32;--warn:#d98a00;--bad:#c8371e;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.45 "Schibsted Grotesk",system-ui,sans-serif;overflow:hidden}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 button,input,select,textarea{font:inherit;color:inherit}
-input,select,textarea{font-size:16px;width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
-button{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer}
+input,select,textarea{font-size:16px;width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+button{min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:pointer}
 button.pri{background:var(--acc);color:#fff;border-color:var(--acc)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:1px}
+.mute{color:var(--mute);font-size:13px}
 </style>
 </head>
 <body>
 <style>
-#app{display:grid;height:100%;grid-template-rows:auto 1fr;grid-template-columns:1fr 400px}
-header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:8px 12px;background:#111;color:#fff;overflow-x:auto;white-space:nowrap}header>*{flex:none}#err{position:absolute;z-index:600;left:8px;right:8px;bottom:8px;background:#c8371e;color:#fff;padding:8px 12px;border-radius:8px;font-size:13px;display:none}
-header h1{font-size:18px;margin:0 8px 0 0}
-header button{background:#222;color:#fff;border-color:#444;min-height:36px}
-header button.on{background:var(--acc);border-color:var(--acc)}
-#map{height:100%}
-#side{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
-#tabs{display:flex;overflow-x:auto;border-bottom:1px solid var(--line)}
-#tabs button{border:0;border-radius:0;flex:1 0 auto;background:none;border-bottom:3px solid transparent}
-#tabs button.on{border-bottom-color:var(--acc);font-weight:700}
-#body{overflow-y:auto;padding:14px;flex:1}
-h2{font-size:17px;margin:4px 0 10px}
+#map{position:fixed;inset:0;z-index:0}
+.fl{position:fixed;z-index:500}
+.glass{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 2px 10px #0003}
+#top{top:calc(8px + var(--st));left:8px;right:8px;display:flex;gap:6px}
+#top input{flex:1;border-radius:12px;background:var(--panel);box-shadow:0 2px 10px #0003;height:44px}
+#top button{height:44px;width:44px;padding:0;border-radius:12px;box-shadow:0 2px 10px #0003;font-size:18px}
+#mode{top:calc(60px + var(--st));left:8px;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
+#seg{display:flex;padding:3px}
+#seg button{border:0;border-radius:9px;background:none;min-height:38px;font-weight:600}
+#seg button.on{background:var(--acc);color:#fff}
+#drawBar{display:none;gap:6px}#drawBar button{box-shadow:0 2px 10px #0003}
+#chip{top:calc(60px + var(--st));right:8px;padding:6px 10px;font-size:13px;line-height:1.35;text-align:right;max-width:46vw}
+#chip b{font-size:16px}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin:0 2px 0 6px}
+.g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}.n{background:#999}
+#cards{left:0;right:0;bottom:calc(8px + var(--sb));display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 8px;scrollbar-width:none}
+#cards::-webkit-scrollbar{display:none}
+.card{flex:0 0 min(70vw,240px);scroll-snap-align:start;padding:10px 12px;text-align:left;min-height:92px;display:block}
+.card small{display:block;color:var(--mute);font-size:12px}
+.card strong{display:block;font-size:22px;line-height:1.15;margin-top:2px}
+.card span{display:block;font-size:12px;color:var(--mute);margin-top:2px}
+#sheet{left:0;right:0;bottom:0;max-height:78vh;display:none;flex-direction:column;border-radius:16px 16px 0 0;padding-bottom:var(--sb)}
+#sheet.open{display:flex}
+#sheetHead{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;border-bottom:1px solid var(--line)}
+#sheetHead h2{font-size:18px;margin:0}
+#sheetBody{overflow-y:auto;padding:12px 14px 20px}
+@media(min-width:900px){#sheet{left:auto;right:12px;bottom:12px;top:calc(60px + var(--st));width:400px;max-height:none;border-radius:16px}#cards{right:auto;max-width:calc(100vw - 430px)}}
+#layers{top:calc(60px + var(--st));right:8px;padding:6px;display:none;flex-direction:column;gap:4px}
+#layers.open{display:flex}#layers button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+#toast{left:50%;transform:translateX(-50%);top:calc(150px + var(--st));background:#111;color:#fff;padding:8px 14px;border-radius:20px;font-size:13px;display:none;max-width:min(90vw,420px);text-align:center}
+#toast.err{background:var(--acc)}
 h3{font-size:14px;margin:16px 0 6px}
-.big{font-size:28px;font-weight:700;line-height:1.1}
-.mute{color:var(--mute);font-size:13px}
+.big{font-size:26px;font-weight:700;line-height:1.1}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
 label{display:block;font-size:13px;color:var(--mute);margin-top:8px}
 .row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.flag{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
-.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:4px}
-.g{background:var(--ok)}.a{background:var(--warn)}.r{background:var(--bad)}.n{background:#999}
-.card{border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:8px}
-.bars div{display:flex;align-items:center;gap:6px;font-size:12px}
-.bars i{display:block;height:12px;background:var(--acc);border-radius:2px}
-#grip{display:none}
-#hint{position:absolute;z-index:500;left:50%;transform:translateX(-50%);top:60px;background:#111;color:#fff;padding:6px 12px;border-radius:20px;font-size:13px;display:none}
-@media (max-width:899px){
- #app{grid-template-columns:1fr;grid-template-rows:auto 1fr auto}
- #side{border-left:0;border-top:1px solid var(--line);height:48vh;transition:height .2s}
- #side.min{height:56px}
- #grip{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:6px auto 0;border:0;min-height:5px;padding:0}
-}
+.flag{display:flex;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}.flag .dot{margin:4px 0 0;flex:none}
+.box{border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:8px}
+.bars div{display:flex;align-items:center;gap:6px;font-size:12px}.bars i{display:block;height:12px;background:var(--acc);border-radius:2px}
+.cn{background:#c8371e;color:#fff;border:2px solid #fff;border-radius:50%;width:26px;height:26px;display:grid;place-items:center;font:700 12px system-ui;box-shadow:0 1px 4px #0006}
+.cn.first{background:#fff;color:#c8371e;border-color:#c8371e}
+.tb{width:30px;height:30px;border-radius:50%;background:#c8371e;border:3px solid #fff;box-shadow:0 1px 6px #0008}
 </style>
-<div id="app">
-<header>
- <h1>Windy</h1>
- <button id="bTopo" class="on">Topo</button><button id="bOtm">Contours+</button>
- <button id="bSat">Satellite</button>
- <button id="bOsm">Street</button>
- <button id="bDraw">Draw boundary</button><button id="bUndo" style="display:none">Undo point</button>
- <button id="bClear">Clear</button>
- <input id="q" placeholder="Search place or Eircode area" style="max-width:220px;padding:6px;background:#222;border-color:#444;color:#fff">
-</header>
+
 <div id="map"></div>
-<aside id="side">
- <button id="grip" aria-label="Expand or collapse panel"></button>
- <nav id="tabs"></nav>
- <div id="body"></div>
-</aside>
+
+<div id="top" class="fl">
+ <button id="bMenu" aria-label="Saved parcels and turbines">☰</button>
+ <input id="q" placeholder="Place, lat, lon or ITM E N" autocomplete="off">
+ <button id="bLayers" aria-label="Map layers">◫</button>
 </div>
-<div id="hint"></div><div id="err"></div>
+
+<div id="mode" class="fl">
+ <div id="seg" class="glass"><button id="mTurb" class="on">Turbine</button><button id="mBound">Boundary</button></div>
+ <div id="drawBar"><button id="bUndo">Undo</button><button id="bDone" class="pri">Done</button><button id="bWipe">Clear</button></div>
+</div>
+
+<div id="chip" class="fl glass"><span class="mute">Tap the map or search</span></div>
+<div id="layers" class="fl glass"></div>
+<div id="cards" class="fl"></div>
+<div id="sheet" class="fl glass"><div id="sheetHead"><h2 id="sheetTitle"></h2><button id="sheetX" aria-label="Close">✕</button></div><div id="sheetBody"></div></div>
+<div id="toast" class="fl"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
@@ -95,42 +107,6 @@ const $=id=>document.getElementById(id);
 const T=()=>turbines.find(t=>t.id===S.tid)||turbines[0];
 const tip=t=>(+t.hub)+(+t.rotor)/2;
 
-/* ---------- map ---------- */
-const map=L.map('map',{zoomControl:true}).setView([53.4,-7.9],7);
-const layers={
- topo:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Topo © Esri'}),
- otm:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)'}),
- sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'}),
- osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})
-};
-layers.topo.addTo(map);
-const errBox=t=>{const e=$('err');e.textContent=t;e.style.display=t?'block':'none';if(t)setTimeout(()=>e.style.display='none',9000)};
-let tileFails=0;Object.entries(layers).forEach(([k,l])=>{l.on('tileerror',()=>{if(++tileFails===6)errBox(k==='topo'||k==='sat'?'Map tiles are not loading. If you opened this inside the Claude app, open it in Chrome or Safari instead, or host it (for example on Netlify Drop).':'This layer refuses pages opened as a local file. Use Topo or Satellite, or host the page.')});l.on('load',()=>{tileFails=0})});
-const setLayer=k=>{tileFails=0;Object.values(layers).forEach(l=>map.removeLayer(l));layers[k].addTo(map);
- ['bTopo','bOtm','bSat','bOsm'].forEach((b,i)=>$(b).classList.toggle('on',['topo','otm','sat','osm'][i]===k))};
-$('bTopo').onclick=()=>setLayer('topo');$('bOtm').onclick=()=>setLayer('otm');$('bSat').onclick=()=>setLayer('sat');$('bOsm').onclick=()=>setLayer('osm');
-const draw=L.layerGroup().addTo(map);
-const hint=t=>{$('hint').textContent=t;$('hint').style.display=t?'block':'none'};
-
-const finishDraw=()=>{S.drawing=false;map.doubleClickZoom.enable();$('bDraw').textContent='Draw boundary';$('bDraw').classList.remove('on');$('bUndo').style.display='none';
- if(S.boundary.length<3){S.boundary=[];errBox('A boundary needs at least 3 corners.')}hint('');redraw();showTab(S.pin?'rules':'site')};
-const drawHint=()=>hint(S.boundary.length<3?`Tap corner ${S.boundary.length+1} of the land`:`${areaAcres(S.boundary).toFixed(2)} acres · tap the first corner or Finish to close`);
-$('bDraw').onclick=()=>{
- if(!S.drawing){S.drawing=true;S.boundary=[];map.doubleClickZoom.disable();$('bDraw').textContent='Finish boundary';$('bDraw').classList.add('on');$('bUndo').style.display='';drawHint();redraw();}
- else finishDraw();
-};
-$('bUndo').onclick=()=>{S.boundary.pop();drawHint();redraw()};
-$('bClear').onclick=()=>{S.pin=null;S.boundary=[];S.elev=S.expo=S.wind=S.osm=null;S.parcelId=null;redraw();render();};
-map.on('click',e=>{
- if(S.drawing){const b=S.boundary;if(b.length>2&&map.latLngToContainerPoint(b[0]).distanceTo(e.containerPoint)<22){finishDraw();return}
-  b.push([e.latlng.lat,e.latlng.lng]);drawHint();redraw();return}
- setPin(e.latlng.lat,e.latlng.lng);
-});
-$('q').addEventListener('keydown',async e=>{
- if(e.key!=='Enter')return;
- try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=ie&limit=1&q='+encodeURIComponent(e.target.value));
-  const j=await r.json();if(j[0])map.setView([+j[0].lat,+j[0].lon],15);}catch(err){}
-});
 
 /* ---------- geometry ---------- */
 const proj=(lat0,lon0)=>(lat,lon)=>[(lon-lon0)*Math.cos(lat0*Math.PI/180)*111320,(lat-lat0)*110540];
@@ -139,28 +115,6 @@ const lineDist=(pts,closed)=>{let m=Infinity;for(let i=0;i<pts.length-1;i++)m=Ma
 const inside=(pts)=>{let c=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[xi,yi]=pts[i],[xj,yj]=pts[j];if(((yi>0)!==(yj>0))&&(0<(xj-xi)*(0-yi)/(yj-yi)+xi))c=!c}return c};
 const areaAcres=b=>{if(b.length<3)return 0;const P=proj(b[0][0],b[0][1]);const q=b.map(x=>P(...x));let a=0;for(let i=0,j=q.length-1;i<q.length;j=i++)a+=(q[j][0]+q[i][0])*(q[j][1]-q[i][1]);return Math.abs(a/2)/4046.86};
 
-/* ---------- data fetch ---------- */
-async function setPin(lat,lon){
- S.pin=[lat,lon];S.elev=S.expo=S.wind=S.osm=null;redraw();showTab('site');render();
- getElev(lat,lon);getOsm(lat,lon);getWind(lat,lon);
-}
-async function getElev(lat,lon){
- try{const lats=[lat],lons=[lon];for(let k=0;k<8;k++){const a=k*Math.PI/4;for(const d of[500,1000]){lats.push(lat+d*Math.cos(a)/110540);lons.push(lon+d*Math.sin(a)/(111320*Math.cos(lat*Math.PI/180)))}}
-  const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats.map(x=>x.toFixed(5))}&longitude=${lons.map(x=>x.toFixed(5))}`);
-  const j=await r.json();const e=j.elevation;if(!e)throw 0;S.elev=e[0];const avg=e.slice(1).reduce((a,b)=>a+b,0)/(e.length-1);S.expo=e[0]-avg;S.elevMax=Math.max(...e.slice(1));
- }catch(err){S.elev='err';errBox('Height data did not load (open-meteo.com blocked or offline).')}render();
-}
-async function getWind(lat,lon){
- try{const y=new Date().getFullYear()-1,st=`${y-4}-01-01`,en=`${y}-12-31`;S.windYears=`${y-4}–${y}`;
-  const r=await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=${st}&end_date=${en}&hourly=wind_speed_10m,wind_speed_100m,wind_direction_100m&wind_speed_unit=ms`);
-  const j=await r.json();if(!j.hourly)throw 0;const h=j.hourly;S.wind={t:h.time,v10:h.wind_speed_10m,v100:h.wind_speed_100m,d:h.wind_direction_100m};
- }catch(err){S.wind='err';errBox('Wind data did not load (open-meteo.com blocked or offline).')}render();
-}
-async function getOsm(lat,lon){
- const q=`[out:json][timeout:25];(way(around:200,${lat},${lon})["power"~"^(line|minor_line)$"];way(around:200,${lat},${lon})["building"];node(around:300,${lat},${lon})["generator:source"="wind"];way(around:200,${lat},${lon})["telecom"];way(around:200,${lat},${lon})["communication"="line"];);out geom;nwr(around:${RULES.airfieldKm*1000+500},${lat},${lon})["aeroway"~"^(aerodrome|airstrip|heliport)$"];out center tags;`;
- try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});S.osm=(await r.json()).elements;}catch(err){S.osm='err'}
- redraw();render();
-}
 
 /* ---------- analysis ---------- */
 function curveFn(txt){const pts=String(txt).split(',').map(s=>s.split(':').map(Number)).filter(p=>p.length===2&&!isNaN(p[0])&&!isNaN(p[1])).sort((a,b)=>a[0]-b[0]);
@@ -219,106 +173,246 @@ function money(st){
  return{inc,net,rent,capex,price,acres,tPay,cPay,yield15:(net+rent)*15-(capex)}
 }
 
+
+
+/* ---------- state extras ---------- */
+S.mode='turb';
+const $$=s=>document.querySelectorAll(s);
+let toastT;const toast=(t,err)=>{const e=$('toast');e.textContent=t;e.className='fl'+(err?' err':'');e.style.display=t?'block':'none';clearTimeout(toastT);if(t)toastT=setTimeout(()=>e.style.display='none',err?9000:4000)};
+
+/* ---------- Irish Transverse Mercator (EPSG:2157) ---------- */
+const ITM=(()=>{const a=6378137,f=1/298.257222101,e2=2*f-f*f,ep2=e2/(1-e2),k0=0.99982,l0=-8*Math.PI/180,p0=53.5*Math.PI/180,FE=600000,FN=750000;
+ const e4=e2*e2,e6=e4*e2,m1=1-e2/4-3*e4/64-5*e6/256;
+ const M=p=>a*(m1*p-(3*e2/8+3*e4/32+45*e6/1024)*Math.sin(2*p)+(15*e4/256+45*e6/1024)*Math.sin(4*p)-(35*e6/3072)*Math.sin(6*p));const M0=M(p0);
+ const fwd=(lat,lon)=>{const p=lat*Math.PI/180,l=lon*Math.PI/180,s=Math.sin(p),c=Math.cos(p),N=a/Math.sqrt(1-e2*s*s),T=Math.tan(p)**2,C=ep2*c*c,A=(l-l0)*c;
+  const x=k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120);
+  const y=k0*(M(p)-M0+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720));return[FE+x,FN+y]};
+ const inv=(E,Nn)=>{const x=E-FE,y=Nn-FN,Mm=M0+y/k0,mu=Mm/(a*m1),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));
+  const p1=mu+(3*e1/2-27*e1**3/32)*Math.sin(2*mu)+(21*e1*e1/16-55*e1**4/32)*Math.sin(4*mu)+(151*e1**3/96)*Math.sin(6*mu)+(1097*e1**4/512)*Math.sin(8*mu);
+  const s=Math.sin(p1),c=Math.cos(p1),C1=ep2*c*c,T1=Math.tan(p1)**2,N1=a/Math.sqrt(1-e2*s*s),R1=a*(1-e2)/Math.pow(1-e2*s*s,1.5),D=x/(N1*k0);
+  const p=p1-(N1*Math.tan(p1)/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D**6/720);
+  const l=l0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D**5/120)/c;return[p*180/Math.PI,l*180/Math.PI]};
+ return{fwd,inv}})();
+function parseCoords(t){
+ t=t.trim().toUpperCase();
+ const nums=t.replace(/[°'"′″NSEWMOINT,]/g,' ').trim().split(/\s+/).map(Number);
+ // DMS: 53°16'30"N 7°29'W
+ const dms=[...t.matchAll(/(\d+(?:\.\d+)?)\s*°\s*(?:(\d+(?:\.\d+)?)\s*['′])?\s*(?:(\d+(?:\.\d+)?)\s*["″])?\s*([NSEW])?/g)];
+ if(dms.length===2){const v=dms.map(m=>{let d=+m[1]+(+m[2]||0)/60+(+m[3]||0)/3600;if(m[4]==='S'||m[4]==='W')d=-d;return d});
+  let[lat,lon]=v;if(dms[0][4]==='E'||dms[0][4]==='W')[lat,lon]=[lon,lat];if(lon>0&&!/E/.test(t))lon=-lon;return[lat,lon]}
+ if(nums.length===2&&nums.every(n=>!isNaN(n))){let[x,y]=nums;
+  if(Math.abs(x)<=90&&Math.abs(y)<=180){if(/W/.test(t)&&y>0)y=-y;if(y>0&&x>50&&x<56&&!/E/.test(t))y=-y;return[x,y]}
+  if(x>300000&&x<800000&&y>500000&&y<1000000)return ITM.inv(x,y);
+  if(y>300000&&y<800000&&x>500000&&x<1000000)return ITM.inv(y,x);}
+ return null}
+
+/* ---------- map ---------- */
+const map=L.map('map',{zoomControl:false,preferCanvas:true}).setView([53.4,-7.9],7);
+const layers={
+ topo:['Topo',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Topo © Esri'})],
+ otm:['Contours+',L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)'})],
+ sat:['Satellite',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'})],
+ osm:['Street',L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})]};
+let curLayer=load('windy.layer','topo');if(!layers[curLayer])curLayer='topo';
+let tileFails=0;
+Object.entries(layers).forEach(([k,[n,l]])=>{l.on('tileerror',()=>{if(++tileFails===6)toast(k==='otm'||k==='osm'?n+' refuses this page here. Try Topo or Satellite.':'Map tiles are not loading. Check your connection.',1)});l.on('load',()=>tileFails=0)});
+const setLayer=k=>{tileFails=0;Object.values(layers).forEach(([,l])=>map.removeLayer(l));layers[k][1].addTo(map);curLayer=k;save('windy.layer',k);
+ $('layers').innerHTML=Object.entries(layers).map(([kk,[n]])=>`<button data-l="${kk}" class="${kk===k?'on':''}">${n}</button>`).join('')};
+setLayer(curLayer);
+$('bLayers').onclick=()=>$('layers').classList.toggle('open');
+$('layers').onclick=e=>{const k=e.target.dataset.l;if(k){setLayer(k);$('layers').classList.remove('open')}};
+const draw=L.layerGroup().addTo(map);
+
+/* ---------- search ---------- */
+$('q').addEventListener('keydown',async e=>{
+ if(e.key!=='Enter')return;const v=e.target.value.trim();if(!v)return;e.target.blur();toast('');
+ const c=parseCoords(v);
+ if(c){if(c[0]<51||c[0]>55.6||c[1]<-11||c[1]>-5)toast('Those coordinates are outside Ireland. Check the order (lat, lon) or the ITM numbers.',1);
+  map.setView(c,16);if(S.mode==='turb')setPin(c[0],c[1]);return}
+ if(/^[A-Z]\d[\dW]\s?[A-Z0-9]{4}$/i.test(v)){toast('Eircode lookup isn\'t available for free. Type the townland or village, or paste coordinates from Google Maps (long-press a spot).',1);return}
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=json&countrycodes=ie&limit=1&q='+encodeURIComponent(v));
+  const j=await r.json();if(j[0])map.setView([+j[0].lat,+j[0].lon],15);else toast('Place not found. Try a nearby village or townland.',1)}catch(err){toast('Search is not available right now.',1)}
+});
+
+/* ---------- modes & drawing ---------- */
+const setMode=m=>{S.mode=m;$('mTurb').classList.toggle('on',m==='turb');$('mBound').classList.toggle('on',m==='bound');
+ $('drawBar').style.display=m==='bound'?'flex':'none';
+ if(m==='bound'){map.doubleClickZoom.disable();toast(S.boundary.length?'Drag corners to adjust, tap to add more':'Tap each corner of the land in order')}else map.doubleClickZoom.enable();redraw()};
+$('mTurb').onclick=()=>{if(S.mode==='bound')finishBound();else setMode('turb')};
+$('mBound').onclick=()=>setMode('bound');
+$('bUndo').onclick=()=>{S.boundary.pop();redraw();updAll()};
+$('bWipe').onclick=()=>{S.boundary=[];redraw();updAll()};
+$('bDone').onclick=()=>finishBound();
+function finishBound(){
+ if(S.boundary.length&&S.boundary.length<3){toast('A boundary needs at least 3 corners.',1);return}
+ setMode('turb');if(S.boundary.length>2)suggestSpot();
+}
+map.on('click',e=>{
+ $('layers').classList.remove('open');
+ if(S.mode==='bound'){S.boundary.push([e.latlng.lat,e.latlng.lng]);redraw();
+  if(S.boundary.length>2)toast(`${areaAcres(S.boundary).toFixed(2)} acres · keep tapping corners, then Done`);return}
+ setPin(e.latlng.lat,e.latlng.lng);
+});
+
+/* legal zone: grid of cells inside boundary that meet the boundary setback */
+function zoneCells(){
+ const b=S.boundary;if(b.length<3)return null;const H=tip(T()),need=RULES.boundaryK*H+RULES.boundaryAdd;
+ const c0=b[0],P=proj(c0[0],c0[1]),q=b.map(p=>P(...p));
+ let minx=Infinity,maxx=-Infinity,miny=Infinity,maxy=-Infinity;q.forEach(([x,y])=>{minx=Math.min(minx,x);maxx=Math.max(maxx,x);miny=Math.min(miny,y);maxy=Math.max(maxy,y)});
+ const area=(maxx-minx)*(maxy-miny),step=Math.max(3,Math.sqrt(area/2500));const cells=[];
+ const kx=Math.cos(c0[0]*Math.PI/180)*111320,ky=110540;
+ for(let x=minx+step/2;x<maxx;x+=step)for(let y=miny+step/2;y<maxy;y+=step){const r=q.map(([a,bb])=>[a-x,bb-y]);
+  if(inside(r)){const d=lineDist(r,true);if(d>=need)cells.push({x,y,d,lat:c0[0]+y/ky,lon:c0[1]+x/kx})}}
+ return{cells,step,kx,ky,c0}}
+async function suggestSpot(){
+ const z=zoneCells();if(!z)return;
+ if(!z.cells.length){toast('No spot in this field is 31 m from every edge, so the exemption cannot fit here.',1);S.pin=null;redraw();updAll();return}
+ let cand=z.cells;if(cand.length>100){const k=cand.length/100;cand=Array.from({length:100},(_,i)=>z.cells[Math.floor(i*k)])}
+ let best=cand.reduce((a,b)=>b.d>a.d?b:a);
+ try{const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${cand.map(c=>c.lat.toFixed(5))}&longitude=${cand.map(c=>c.lon.toFixed(5))}`);
+  const j=await r.json();if(j.elevation){let hi=-1e9;cand.forEach((c,i)=>{const e=j.elevation[i]+c.d*0.02;if(e>hi){hi=e;best=c}})}}catch(e){}
+ toast('Suggested the highest legal spot. Drag the red pin to move it.');
+ setPin(best.lat,best.lon);
+}
+
+/* ---------- data fetch ---------- */
+async function setPin(lat,lon){
+ S.pin=[lat,lon];S.elev=S.expo=S.wind=S.osm=null;redraw();updAll();
+ getElev(lat,lon);getOsm(lat,lon);getWind(lat,lon);
+}
+async function getElev(lat,lon){
+ try{const lats=[lat],lons=[lon];for(let k=0;k<8;k++){const a=k*Math.PI/4;for(const d of[500,1000]){lats.push(lat+d*Math.cos(a)/110540);lons.push(lon+d*Math.sin(a)/(111320*Math.cos(lat*Math.PI/180)))}}
+  const r=await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats.map(x=>x.toFixed(5))}&longitude=${lons.map(x=>x.toFixed(5))}`);
+  const j=await r.json();const e=j.elevation;if(!e)throw 0;S.elev=e[0];S.expo=e[0]-e.slice(1).reduce((a,b)=>a+b,0)/(e.length-1);
+ }catch(err){S.elev='err';toast('Height data did not load.',1)}updAll();
+}
+async function getWind(lat,lon){
+ const key=lat.toFixed(3)+','+lon.toFixed(3);
+ try{const y=new Date().getFullYear()-1;S.windYears=`${y-4}–${y}`;
+  const r=await fetch(`https://archive-api.open-meteo.com/v1/archive?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&start_date=${y-4}-01-01&end_date=${y}-12-31&hourly=wind_speed_10m,wind_speed_100m,wind_direction_100m&wind_speed_unit=ms`);
+  const j=await r.json();if(!j.hourly)throw 0;if(!S.pin||S.pin[0].toFixed(3)+','+S.pin[1].toFixed(3)!==key)return;
+  const h=j.hourly;S.wind={t:h.time,v10:h.wind_speed_10m,v100:h.wind_speed_100m,d:h.wind_direction_100m};
+ }catch(err){S.wind='err';toast('Wind data did not load.',1)}updAll();
+}
+async function getOsm(lat,lon){
+ const q=`[out:json][timeout:25];(way(around:200,${lat},${lon})["power"~"^(line|minor_line)$"];way(around:200,${lat},${lon})["building"];node(around:300,${lat},${lon})["generator:source"="wind"];way(around:200,${lat},${lon})["telecom"];way(around:200,${lat},${lon})["communication"="line"];);out geom;nwr(around:${RULES.airfieldKm*1000+500},${lat},${lon})["aeroway"~"^(aerodrome|airstrip|heliport)$"];out center tags;`;
+ try{const r=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q)});S.osm=(await r.json()).elements;}catch(err){S.osm='err'}
+ redraw();updAll();
+}
+
 /* ---------- drawing ---------- */
+const cnIcon=(i,first)=>L.divIcon({className:'',html:`<div class="cn${first?' first':''}">${i}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
+const tbIcon=L.divIcon({className:'',html:'<div class="tb"></div>',iconSize:[30,30],iconAnchor:[15,15]});
 function redraw(){
- draw.clearLayers();const t=T(),H=tip(t);
- if(S.boundary.length){if(S.drawing)L.polyline(S.boundary,{color:'#c8371e',weight:3,dashArray:'6 6',interactive:false}).addTo(draw);
-  if(!S.drawing&&S.boundary.length>2)L.polygon(S.boundary,{color:'#c8371e',weight:3,fillOpacity:0.08,interactive:false}).addTo(draw);
-  S.boundary.forEach((p,i)=>L.circleMarker(p,{radius:i===0&&S.drawing?9:5,color:'#c8371e',fillColor:i===0?'#fff':'#c8371e',fillOpacity:1,interactive:false}).addTo(draw))}
+ draw.clearLayers();const t=T(),H=tip(t),b=S.boundary;
+ if(b.length>2&&S.mode!=='bound'){
+  L.polygon(b,{color:'#c8371e',weight:3,fillOpacity:0.05,interactive:false}).addTo(draw);
+  const z=zoneCells();if(z&&z.cells.length){const h=z.step/2;
+   L.polygon(z.cells.map(c=>[[c.lat-h/z.ky,c.lon-h/z.kx],[c.lat-h/z.ky,c.lon+h/z.kx],[c.lat+h/z.ky,c.lon+h/z.kx],[c.lat+h/z.ky,c.lon-h/z.kx]]),{stroke:false,fillColor:'#2e7d32',fillOpacity:0.28,interactive:false}).addTo(draw)}}
+ if(S.mode==='bound'&&b.length){
+  L.polyline(b.length>2?b.concat([b[0]]):b,{color:'#c8371e',weight:3,dashArray:'6 6',interactive:false}).addTo(draw);
+  b.forEach((p,i)=>{const m=L.marker(p,{icon:cnIcon(i+1,i===0),draggable:true}).addTo(draw);
+   m.on('drag',ev=>{const ll=ev.target.getLatLng();b[i]=[ll.lat,ll.lng]});m.on('dragend',()=>{redraw();updAll()});
+   if(i===0)m.on('click',()=>{if(b.length>2)finishBound()})})}
  if(!S.pin)return;
  const c=(r,col,dash)=>L.circle(S.pin,{radius:r,color:col,weight:2,fill:false,dashArray:dash,interactive:false}).addTo(draw);
  c(RULES.boundaryK*H+RULES.boundaryAdd,'#c8371e');c(RULES.turbineGap,'#555','4 6');c(H,'#d98a00','2 4');
  const lw=+t.lw;if(lw)c(Math.pow(10,(lw-RULES.noiseLimit-8)/20),'#6a3d9a','8 4');
- L.circleMarker(S.pin,{radius:8,color:'#fff',weight:3,fillColor:'#c8371e',fillOpacity:1,interactive:false}).addTo(draw);
+ const pm=L.marker(S.pin,{icon:tbIcon,draggable:true}).addTo(draw);
+ pm.on('dragend',ev=>{const ll=ev.target.getLatLng();setPin(ll.lat,ll.lng)});
 }
 
-/* ---------- panel ---------- */
-const TABS=[['site','Site'],['wind','Wind'],['rules','Rules'],['turb','Turbines'],['money','Money'],['saved','Saved']];
-let tab='site';
-$('tabs').innerHTML=TABS.map(([k,n])=>`<button data-t="${k}">${n}</button>`).join('');
-$('tabs').onclick=e=>{const k=e.target.dataset.t;if(k)showTab(k)};
-function showTab(k){tab=k;$('side').classList.remove('min');[...$('tabs').children].forEach(b=>b.classList.toggle('on',b.dataset.t===k));render()}
-$('grip').onclick=()=>{$('side').classList.toggle('min');setTimeout(()=>map.invalidateSize(),250)};
-
+/* ---------- cards, chip, sheet ---------- */
 function rose(sec){
  const R=90,mx=Math.max(...sec.map(s=>s.f))||1,vm=Math.max(...sec.map(s=>s.v))||1;
  const p=sec.map((s,i)=>{const a0=(i*22.5-10)*Math.PI/180,a1=(i*22.5+10)*Math.PI/180,r=R*s.f/mx;
-  const col=`hsl(${12+(1-s.v/vm)*30},70%,${55-20*s.v/vm}%)`;
-  return `<path d="M0 0L${(r*Math.sin(a0)).toFixed(1)} ${(-r*Math.cos(a0)).toFixed(1)}A${r} ${r} 0 0 1 ${(r*Math.sin(a1)).toFixed(1)} ${(-r*Math.cos(a1)).toFixed(1)}Z" fill="${col}"/>`}).join('');
- return `<svg viewBox="-110 -110 220 220" width="100%" style="max-width:260px;display:block;margin:auto"><circle r="${R}" fill="none" stroke="var(--line)"/><circle r="${R/2}" fill="none" stroke="var(--line)"/>${p}${['N','E','S','W'].map((d,i)=>`<text x="${[0,100,0,-100][i]}" y="${[-96,4,104,4][i]}" text-anchor="middle" font-size="11" fill="currentColor">${d}</text>`).join('')}</svg>`
+  return `<path d="M0 0L${(r*Math.sin(a0)).toFixed(1)} ${(-r*Math.cos(a0)).toFixed(1)}A${r} ${r} 0 0 1 ${(r*Math.sin(a1)).toFixed(1)} ${(-r*Math.cos(a1)).toFixed(1)}Z" fill="hsl(${12+(1-s.v/vm)*30},70%,${55-20*s.v/vm}%)"/>`}).join('');
+ return `<svg viewBox="-110 -110 220 220" width="100%" style="max-width:240px;display:block;margin:auto"><circle r="${R}" fill="none" stroke="var(--line)"/><circle r="${R/2}" fill="none" stroke="var(--line)"/>${p}${['N','E','S','W'].map((d,i)=>`<text x="${[0,100,0,-100][i]}" y="${[-96,4,104,4][i]}" text-anchor="middle" font-size="11" fill="currentColor">${d}</text>`).join('')}</svg>`}
+const fl=x=>`<div class="flag"><span class="dot ${x.c}"></span><div>${x.txt}${x.sub?`<div class="mute">${x.sub}</div>`:''}</div></div>`;
+const payCol=y=>!isFinite(y)?'var(--bad)':y<10?'var(--ok)':y<18?'var(--warn)':'var(--bad)';
+let sheetKey=null;
+const CARDS=[['site','Site'],['wind','Wind'],['rules','Rules'],['money','Money'],['turb','Turbine']];
+function updAll(){
+ const st=windStats(),ck=checks(),m=money(st),t=T();
+ const nr=ck.filter(x=>x.c==='r').length,na=ck.filter(x=>x.c==='a').length;
+ const ld=v=>v==null?'…':v;
+ $('chip').innerHTML=S.pin?`<div><span class="dot r"></span>${nr}<span class="dot a"></span>${na}</div><div><b>${st?st.mean.toFixed(1):'…'}</b> m/s · <b>${st?(st.aep/1000).toFixed(1):'…'}</b> MWh</div><div>Payback <b style="color:${m?payCol(econ.price?m.cPay:m.tPay):'inherit'}">${m?(isFinite(econ.price?m.cPay:m.tPay)?(econ.price?m.cPay:m.tPay).toFixed(1)+' yrs':'never'):'…'}</b></div>`:`<span class="mute">${S.mode==='bound'?'Drawing boundary':'Tap the map or search'}</span>`;
+ const head={
+  site:[S.elev==null?(S.pin?'…':'–'):S.elev==='err'?'–':Math.round(S.elev)+' m',S.expo!=null&&S.elev!=='err'?`${S.expo>=0?'+':''}${Math.round(S.expo)} m vs surroundings`:(S.boundary.length>2?areaAcres(S.boundary).toFixed(1)+' acres drawn':'Ground height')],
+  wind:[st?st.mean.toFixed(1)+' m/s':(S.pin?'…':'–'),st?`${(st.aep/1000).toFixed(1)} MWh/yr at ${st.hub} m hub`:'5-year average at hub'],
+  rules:[S.pin?(nr?nr+' fail':na?na+' to check':'All pass'):'–',S.pin?`${ck.filter(x=>x.c==='g').length} checks pass`:'Exemption checks'],
+  money:[m?(isFinite(econ.price?m.cPay:m.tPay)?(econ.price?m.cPay:m.tPay).toFixed(1)+' yrs':'never'):'–',m?`€${m.inc.toFixed(0)}/yr electricity`:'Payback'],
+  turb:[`${t.kw} kW`,esc(t.name).slice(0,40)]};
+ $('cards').innerHTML=CARDS.map(([k,n])=>`<button class="card glass" data-c="${k}"><small>${n}</small><strong>${head[k][0]}</strong><span>${head[k][1]}</span></button>`).join('');
+ if(sheetKey)renderSheet();
 }
-
-function render(){
- const st=windStats();const b=$('body');let h='';const t=T();
- if(tab==='site'){
-  h+=`<h2>Site</h2>`;
-  if(!S.pin)h+=`<p>Tap the map to drop a turbine pin. Use <b>Draw boundary</b> to trace the land so the boundary setback can be checked.</p><p class="mute">The Contours layer shows height lines. Satellite helps you spot hedges, trees and sheds.</p>`;
-  else{
-   h+=`<p class="mute">${S.pin[0].toFixed(5)}, ${S.pin[1].toFixed(5)}</p><div class="grid2"><div><div class="mute">Ground height</div><div class="big">${S.elev==null?'…':S.elev==='err'?'–':Math.round(S.elev)+' m'}</div></div>
-   <div><div class="mute">Compared with land within 1 km</div><div class="big">${S.expo==null?'…':(S.expo>=0?'+':'')+Math.round(S.expo)+' m'}</div></div></div>
+$('cards').onclick=e=>{const c=e.target.closest('[data-c]');if(c)openSheet(c.dataset.c)};
+$('bMenu').onclick=()=>openSheet(sheetKey==='saved'?null:'saved');
+$('sheetX').onclick=()=>openSheet(null);
+function openSheet(k){sheetKey=k;$('sheet').classList.toggle('open',!!k);$('cards').style.display=k&&innerWidth<900?'none':'flex';if(k)renderSheet()}
+const TITLES={site:'Site',wind:'Wind',rules:'Exemption check',money:'Payback',turb:'Turbines',saved:'Saved parcels'};
+function renderSheet(){
+ const k=sheetKey,st=windStats(),t=T();let h='';$('sheetTitle').textContent=TITLES[k]+(k==='wind'&&S.windYears?' ('+S.windYears+')':'');
+ if(k==='site'){
+  if(!S.pin)h='<p>Tap the map in <b>Turbine</b> mode, or search a place or coordinates. Switch to <b>Boundary</b> to trace the land: the green area is where the turbine can legally go, and the best spot is suggested for you.</p>';
+  else{const it=ITM.fwd(...S.pin);
+   h+=`<div class="grid2"><div><div class="mute">Ground height</div><div class="big">${S.elev==null?'…':S.elev==='err'?'–':Math.round(S.elev)+' m'}</div></div><div><div class="mute">vs land within 1 km</div><div class="big">${S.expo==null?'…':(S.expo>=0?'+':'')+Math.round(S.expo)+' m'}</div></div></div>
    <p class="mute">${S.expo==null?'':S.expo>15?'Well exposed: higher than its surroundings.':S.expo>0?'Slightly above its surroundings.':'Lower than its surroundings, so expect less wind.'}</p>
-   <div class="grid2"><div><div class="mute">Avg wind at ${st?st.hub:16} m hub</div><div class="big">${st?st.mean.toFixed(1)+' m/s':S.wind==='err'?'–':'…'}</div></div>
-   <div><div class="mute">Est. yearly output</div><div class="big">${st?(st.aep/1000).toFixed(1)+' MWh':'…'}</div></div></div>
-   <h3>Flags</h3>${checks().filter(x=>x.c!=='g').map(fl).join('')||'<p>All mapped checks pass.</p>'}
-   <h3>Parcel</h3><label>Name</label><input id="pName" value="${esc(S.name)}"><div class="grid2"><div><label>Asking price €</label><input id="pPrice" type="number" value="${esc(econ.price)}"></div><div><label>Acres ${S.boundary.length>2?'(drawn: '+areaAcres(S.boundary).toFixed(1)+')':''}</label><input id="pAcres" type="number" value="${esc(econ.acres)}"></div></div>
+   <div class="box"><div class="mute">Coordinates</div>${S.pin[0].toFixed(5)}, ${S.pin[1].toFixed(5)}<br><span class="mute">ITM</span> ${it[0].toFixed(0)} ${it[1].toFixed(0)}<div class="row"><button id="cpLL">Copy lat, lon</button><button id="cpITM">Copy ITM</button></div></div>
+   <h3>Parcel</h3><label>Name</label><input id="pName" value="${esc(S.name)}"><div class="grid2"><div><label>Asking price €</label><input id="pPrice" type="number" value="${esc(econ.price)}"></div><div><label>Acres ${S.boundary.length>2?'(drawn '+areaAcres(S.boundary).toFixed(1)+')':''}</label><input id="pAcres" type="number" value="${esc(econ.acres)}"></div></div>
    <label>Listing link</label><input id="pUrl" value="${esc(S.url)}"><label>Status</label><select id="pStatus">${['looking','contacted','offered','dead'].map(s=>`<option${S.status===s?' selected':''}>${s}</option>`).join('')}</select>
-   <label>Notes</label><textarea id="pNotes" rows="2">${esc(S.notes)}</textarea><div class="row"><button class="pri" id="pSave">${S.parcelId?'Update parcel':'Save parcel'}</button></div>`;
-  }
- }
- if(tab==='wind'){
-  h+=`<h2>Wind ${S.windYears?'('+S.windYears+')':''}</h2>`;
-  if(!S.pin)h+='<p>Tap the map first.</p>';else if(S.wind==='err')h+='<p>Could not load wind history. Try again.</p>';else if(!st)h+='<p>Loading 5 years of hourly wind…</p>';
-  else{h+=`<div class="grid2"><div><div class="mute">Avg at ${st.hub} m</div><div class="big">${st.mean.toFixed(1)} m/s</div></div><div><div class="mute">Capacity factor</div><div class="big">${(st.cf*100).toFixed(0)}%</div></div></div>
-   <h3>Wind rose: where the wind comes from</h3>${rose(st.sec)}<p class="mute">Petal length = how often. Darker = stronger on average. Keep the rotor clear of trees and sheds on the long-petal sides.</p>
+   <label>Notes</label><textarea id="pNotes" rows="2">${esc(S.notes)}</textarea><div class="row"><button class="pri" id="pSave">${S.parcelId?'Update parcel':'Save parcel'}</button><button id="pNew">New parcel</button></div>`}}
+ if(k==='wind'){
+  if(!S.pin)h='<p>Tap the map first.</p>';else if(S.wind==='err')h='<p>Could not load wind history. Move the pin to retry.</p>';else if(!st)h='<p>Loading 5 years of hourly wind…</p>';
+  else h=`<div class="grid2"><div><div class="mute">Avg at ${st.hub} m</div><div class="big">${st.mean.toFixed(1)} m/s</div></div><div><div class="mute">Capacity factor</div><div class="big">${(st.cf*100).toFixed(0)}%</div></div></div>
+   <h3>Wind rose: where the wind comes from</h3>${rose(st.sec)}<p class="mute">Petal length = how often. Darker = stronger. Keep the rotor clear of trees and sheds on the long-petal sides.</p>
    <h3>Monthly average</h3><div class="bars">${st.mon.map((v,i)=>`<div><span style="width:28px">${'JFMAMJJASOND'[i]}</span><i style="width:${(v/Math.max(...st.mon)*80).toFixed(0)}%"></i>${v.toFixed(1)}</div>`).join('')}</div>
-   <p class="mute">Source: ERA5 reanalysis via Open-Meteo, scaled from 10 m and 100 m to hub height hour by hour. The grid is coarse (about 10–30 km), so local hedges and hills aren't included. Treat it as a screening estimate and confirm with an anemometer on site.</p>`}
- }
- if(tab==='rules'){h+=`<h2>Exemption check</h2><p class="mute">Farm turbine, S.I. 235/2008 Class 18(b), using ${esc(t.name)}</p>${checks().map(fl).join('')}
-  <h3>Map circles</h3><p class="mute"><b style="color:#c8371e">Red</b>: boundary setback. <b>Grey dashed</b>: 100 m from other turbines. <b style="color:#d98a00">Orange</b>: topple zone. <b style="color:#6a3d9a">Purple</b>: 43 dB(A) noise estimate.</p>
-  <p class="mute">Also required: one turbine per holding, not mounted on a building, matt finish, no signs, blades that don't deflect telecoms signals. Get a Section 5 declaration from the council before you buy or build. Mapped data is incomplete, so always check on site.</p>`}
- if(tab==='turb'){
-  h+=`<h2>Turbines</h2><label>Selected for this site</label><select id="tSel">${turbines.map(x=>`<option value="${esc(x.id)}"${x.id===t.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>
-  <div class="card"><label>Name</label><input id="tName" value="${esc(t.name)}"><div class="grid2"><div><label>Rotor diameter m</label><input id="tRotor" type="number" step="0.1" value="${esc(t.rotor)}"></div><div><label>Hub height m</label><input id="tHub" type="number" step="0.1" value="${esc(t.hub)}"></div>
+   <p class="mute">ERA5 reanalysis via Open-Meteo, scaled to hub height hour by hour. Coarse grid, so local hedges and hills aren't included. Screening estimate only: confirm with an anemometer on site.</p>`}
+ if(k==='rules')h=`<p class="mute">Farm turbine, S.I. 235/2008 Class 18(b), using ${esc(t.name)}</p>${checks().map(fl).join('')}
+  <h3>On the map</h3><p class="mute"><b style="color:#2e7d32">Green area</b>: legal zone inside the boundary. <b style="color:#c8371e">Red circle</b>: boundary setback. <b>Grey dashed</b>: 100 m from other turbines. <b style="color:#d98a00">Orange</b>: topple zone. <b style="color:#6a3d9a">Purple</b>: 43 dB(A) noise estimate.</p>
+  <p class="mute">Also required: one turbine per holding, not on a building, matt finish, no signs, blades that don't deflect telecoms signals. Get a Section 5 declaration from the council before you buy or build. Mapped data is incomplete, so check on site.</p>`;
+ if(k==='money'){const m=money(st);
+  h=`${m?`<div class="grid2"><div><div class="mute">Turbine payback</div><div class="big" style="color:${payCol(m.tPay)}">${isFinite(m.tPay)?m.tPay.toFixed(1)+' yrs':'never'}</div></div>
+   <div><div class="mute">With land</div><div class="big" style="color:${payCol(m.cPay)}">${m.price?isFinite(m.cPay)?m.cPay.toFixed(1)+' yrs':'never':'–'}</div></div></div>
+   <div class="box">Electricity value €${m.inc.toFixed(0)}/yr · after upkeep €${m.net.toFixed(0)}/yr<br>Rent from rest of land €${m.rent.toFixed(0)}/yr (${m.acres?Math.max(0,m.acres-1).toFixed(1):0} ac)<br>Turbine + extras €${m.capex.toFixed(0)} · land €${m.price.toFixed(0)}${m.price&&m.acres?' (€'+(m.price/m.acres).toFixed(0)+'/ac)':''}<br>15-year cash: income + rent − turbine cost (land price not deducted) €${m.yield15.toFixed(0)}</div>`:'<p>Drop a pin and wait for wind data.</p>'}
+  <h3>Assumptions</h3><div class="grid2">${[['price','Land asking price €'],['acres','Acres'],['extra','Connection, legal, stamp duty €'],['selfUse','Used on farm %'],['retail','Retail price c/kWh'],['export','Export rate c/kWh'],['om','Upkeep €/yr'],['rent','Rent €/acre/yr'],['loss','Losses and downtime %']].map(([kk,n])=>`<div><label>${n}</label><input data-e="${kk}" type="number" value="${esc(econ[kk])}"></div>`).join('')}</div>
+  <p class="mute">Export default is the 19.5c Clean Export Guarantee rate paid by some suppliers (late 2026), credited to the account holder at the meter. Check your own retail tariff.</p>`}
+ if(k==='turb')h=`<label>Selected for this site</label><select id="tSel">${turbines.map(x=>`<option value="${esc(x.id)}"${x.id===t.id?' selected':''}>${esc(x.name)}</option>`).join('')}</select>
+  <div class="box"><label>Name</label><input id="tName" value="${esc(t.name)}"><div class="grid2"><div><label>Rotor diameter m</label><input id="tRotor" type="number" step="0.1" value="${esc(t.rotor)}"></div><div><label>Hub height m</label><input id="tHub" type="number" step="0.1" value="${esc(t.hub)}"></div>
   <div><label>Rated kW</label><input id="tKw" type="number" value="${esc(t.kw)}"></div><div><label>Sound power Lw dB(A)</label><input id="tLw" type="number" value="${esc(t.lw)}"></div></div>
   <label>Installed price €</label><input id="tPrice" type="number" value="${esc(t.price)}"><label>Power curve (m/s:kW, comma separated)</label><textarea id="tCurve" rows="3">${esc(t.curve)}</textarea>
   <p class="mute">Tip height ${tip(t).toFixed(1)} m ${tip(t)>RULES.maxTip||+t.rotor>RULES.maxRotor||tip(t)-t.rotor<RULES.minClear?'<b style="color:var(--bad)">· fails exemption</b>':'· within exemption'}</p>
   <div class="row"><button class="pri" id="tSave">Save changes</button><button id="tNew">Add new</button><button id="tDel">Delete</button></div></div>
-  <p class="mute">The example turbine uses a generic curve worked out from an 8 m rotor. Replace it with the manufacturer's data sheet.</p>`}
- if(tab==='money'){
-  const m=money(st);
-  h+=`<h2>Payback</h2>${m?`<div class="grid2"><div><div class="mute">Turbine payback</div><div class="big" style="color:${m.tPay<10?'var(--ok)':m.tPay<18?'var(--warn)':'var(--bad)'}">${isFinite(m.tPay)?m.tPay.toFixed(1)+' yrs':'never'}</div></div>
-   <div><div class="mute">With land</div><div class="big" style="color:${m.cPay<12?'var(--ok)':m.cPay<20?'var(--warn)':'var(--bad)'}">${m.price?isFinite(m.cPay)?m.cPay.toFixed(1)+' yrs':'never':'–'}</div></div></div>
-   <div class="card">Electricity value €${m.inc.toFixed(0)}/yr · after upkeep €${m.net.toFixed(0)}/yr<br>Rent from rest of land €${m.rent.toFixed(0)}/yr (${m.acres?Math.max(0,m.acres-1).toFixed(1):0} ac)<br>Turbine + extras €${m.capex.toFixed(0)} · land €${m.price.toFixed(0)}${m.price&&m.acres?' (€'+(m.price/m.acres).toFixed(0)+'/ac)':''}<br>15-year cash: income + rent − turbine cost (land price not deducted) €${m.yield15.toFixed(0)}</div>`:'<p>Drop a pin and wait for wind data.</p>'}
-  <h3>Assumptions</h3><div class="grid2">
-  ${[['price','Land asking price €'],['acres','Acres'],['extra','Connection, legal, stamp duty €'],['selfUse','Used on farm %'],['retail','Retail price c/kWh'],['export','Export rate c/kWh'],['om','Upkeep €/yr'],['rent','Rent €/acre/yr'],['loss','Losses and downtime %']].map(([k,n])=>`<div><label>${n}</label><input data-e="${k}" type="number" value="${esc(econ[k])}"></div>`).join('')}</div>
-  <p class="mute">Export default is the 19.5c Clean Export Guarantee rate paid by some suppliers (late 2026). It's credited to the account holder at the meter. Check your own tariff for the retail price.</p>`}
- if(tab==='saved'){
-  h+=`<h2>Saved parcels</h2>${parcels.length?parcels.map(p=>`<div class="card"><b>${esc(p.name||'Unnamed')}</b> <span class="mute">· ${esc(p.status)}</span><br><span class="mute">${p.aep?(p.aep/1000).toFixed(1)+' MWh/yr · ':''}${p.mean?p.mean.toFixed(1)+' m/s · ':''}${p.price?'€'+(+p.price).toLocaleString():''}${p.cPay?' · payback '+p.cPay.toFixed(1)+' yrs':''}</span>${p.url?`<br><a href="${esc(p.url)}" target="_blank" rel="noopener">Listing</a>`:''}
-   <div class="row"><button data-open="${esc(p.id)}">Open</button><button data-del="${esc(p.id)}">Delete</button></div></div>`).join(''):'<p>No parcels saved yet.</p>'}
-   <h3>Backup</h3><p class="mute">Saved data lives in this browser only. Copy it to move it to another device.</p><textarea id="bk" rows="3">${esc(JSON.stringify({turbines,parcels}))}</textarea><div class="row"><button id="bkCopy">Copy</button><button id="bkLoad">Load pasted backup</button></div>`}
- b.innerHTML=h;bind();
+  <p class="mute">The example turbine uses a generic curve worked out from an 8 m rotor. Replace it with the manufacturer's data sheet.</p>`;
+ if(k==='saved')h=`<div class="row" style="margin-top:0"><button id="goTurb">Turbine library</button></div>${parcels.length?parcels.map(p=>`<div class="box"><b>${esc(p.name||'Unnamed')}</b> <span class="mute">· ${esc(p.status)}</span><br><span class="mute">${p.aep?(p.aep/1000).toFixed(1)+' MWh/yr · ':''}${p.mean?p.mean.toFixed(1)+' m/s · ':''}${p.price?'€'+(+p.price).toLocaleString():''}${p.cPay?' · payback '+p.cPay.toFixed(1)+' yrs':''}</span>${p.url?`<br><a href="${esc(p.url)}" target="_blank" rel="noopener">Listing</a>`:''}
+   <div class="row"><button data-open="${esc(p.id)}">Open</button><button data-del="${esc(p.id)}">Delete</button></div></div>`).join(''):'<p>No parcels saved yet. Drop a pin, open the Site card and save.</p>'}
+   <h3>Backup</h3><p class="mute">Saved data lives in this browser only. Copy it to move it to another device.</p><textarea id="bk" rows="3">${esc(JSON.stringify({turbines,parcels}))}</textarea><div class="row"><button id="bkCopy">Copy</button><button id="bkLoad">Load pasted backup</button></div>`;
+ $('sheetBody').innerHTML=h;bind();
 }
-const fl=x=>`<div class="flag"><span class="dot ${x.c}"></span><div>${x.txt}${x.sub?`<div class="mute">${x.sub}</div>`:''}</div></div>`;
-
 function bind(){
  const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
+ const cp=t=>{navigator.clipboard?.writeText(t).then(()=>toast('Copied')).catch(()=>toast(t))};
+ on('cpLL','click',()=>cp(S.pin[0].toFixed(6)+', '+S.pin[1].toFixed(6)));on('cpITM','click',()=>{const i=ITM.fwd(...S.pin);cp(i[0].toFixed(0)+' '+i[1].toFixed(0))});
  on('pName','input',e=>S.name=e.target.value);on('pUrl','input',e=>S.url=e.target.value);on('pNotes','input',e=>S.notes=e.target.value);on('pStatus','change',e=>S.status=e.target.value);
- on('pPrice','input',e=>{econ.price=e.target.value;save('windy.econ',econ)});on('pAcres','input',e=>{econ.acres=e.target.value;save('windy.econ',econ)});
+ on('pPrice','change',e=>{econ.price=e.target.value;save('windy.econ',econ);updAll()});on('pAcres','change',e=>{econ.acres=e.target.value;save('windy.econ',econ);updAll()});
  on('pSave','click',()=>{const st=windStats(),m=money(st);const rec={id:S.parcelId||('p'+Date.now()),name:S.name,url:S.url,notes:S.notes,status:S.status,pin:S.pin,boundary:S.boundary,price:econ.price,acres:econ.acres,tid:S.tid,aep:st?.aep,mean:st?.mean,cPay:m&&isFinite(m.cPay)&&m.price?m.cPay:null,saved:new Date().toLocaleDateString()};
-  const i=parcels.findIndex(p=>p.id===rec.id);if(i>=0)parcels[i]=rec;else parcels.push(rec);S.parcelId=rec.id;save('windy.parcels',parcels);render()});
- document.querySelectorAll('[data-e]').forEach(el=>el.addEventListener('change',e=>{econ[e.target.dataset.e]=e.target.value;save('windy.econ',econ);render()}));
- on('tSel','change',e=>{S.tid=e.target.value;save('windy.tid',S.tid);redraw();render()});
- on('tSave','click',()=>{const t=T();Object.assign(t,{name:$('tName').value,rotor:$('tRotor').value,hub:$('tHub').value,kw:$('tKw').value,lw:$('tLw').value,price:$('tPrice').value,curve:$('tCurve').value});save('windy.turbines',turbines);redraw();render()});
- on('tNew','click',()=>{const n={...EXAMPLE,id:'t'+Date.now(),name:'New turbine'};turbines.push(n);S.tid=n.id;save('windy.turbines',turbines);save('windy.tid',S.tid);render()});
- on('tDel','click',()=>{if(turbines.length<2)return;turbines=turbines.filter(x=>x.id!==S.tid);S.tid=turbines[0].id;save('windy.turbines',turbines);redraw();render()});
- document.querySelectorAll('[data-open]').forEach(el=>el.onclick=()=>{const p=parcels.find(x=>x.id===el.dataset.open);if(!p)return;
-  Object.assign(S,{parcelId:p.id,name:p.name,url:p.url,notes:p.notes,status:p.status,boundary:p.boundary||[],tid:p.tid||S.tid});econ.price=p.price;econ.acres=p.acres;
-  if(p.pin){map.setView(p.pin,16);setPin(...p.pin)}else{redraw();showTab('site')}});
- document.querySelectorAll('[data-del]').forEach(el=>el.onclick=()=>{parcels=parcels.filter(x=>x.id!==el.dataset.del);save('windy.parcels',parcels);render()});
- on('bkCopy','click',()=>{navigator.clipboard?.writeText($('bk').value).catch(()=>{})});
- on('bkLoad','click',()=>{try{const j=JSON.parse($('bk').value);if(j.turbines?.length)turbines=j.turbines;if(j.parcels)parcels=j.parcels;save('windy.turbines',turbines);save('windy.parcels',parcels);render()}catch(e){$('bk').value='That backup could not be read.'}});
+  const i=parcels.findIndex(p=>p.id===rec.id);if(i>=0)parcels[i]=rec;else parcels.push(rec);S.parcelId=rec.id;save('windy.parcels',parcels);toast('Parcel saved');renderSheet()});
+ on('pNew','click',()=>{Object.assign(S,{pin:null,boundary:[],parcelId:null,name:'',url:'',notes:'',status:'looking',elev:null,expo:null,wind:null,osm:null});econ.price='';econ.acres='';save('windy.econ',econ);openSheet(null);redraw();updAll()});
+ $$('[data-e]').forEach(el=>el.addEventListener('change',e=>{econ[e.target.dataset.e]=e.target.value;save('windy.econ',econ);updAll()}));
+ on('tSel','change',e=>{S.tid=e.target.value;save('windy.tid',S.tid);redraw();updAll()});
+ on('tSave','click',()=>{const t=T();Object.assign(t,{name:$('tName').value,rotor:$('tRotor').value,hub:$('tHub').value,kw:$('tKw').value,lw:$('tLw').value,price:$('tPrice').value,curve:$('tCurve').value});save('windy.turbines',turbines);toast('Turbine saved');redraw();updAll()});
+ on('tNew','click',()=>{const n={...EXAMPLE,id:'t'+Date.now(),name:'New turbine'};turbines.push(n);S.tid=n.id;save('windy.turbines',turbines);save('windy.tid',S.tid);updAll()});
+ on('tDel','click',()=>{if(turbines.length<2)return;turbines=turbines.filter(x=>x.id!==S.tid);S.tid=turbines[0].id;save('windy.turbines',turbines);redraw();updAll()});
+ on('goTurb','click',()=>openSheet('turb'));
+ $$('[data-open]').forEach(el=>el.onclick=()=>{const p=parcels.find(x=>x.id===el.dataset.open);if(!p)return;
+  Object.assign(S,{parcelId:p.id,name:p.name,url:p.url,notes:p.notes,status:p.status,boundary:p.boundary||[],tid:p.tid||S.tid});econ.price=p.price;econ.acres=p.acres;openSheet(null);
+  if(p.pin){map.setView(p.pin,16);setPin(...p.pin)}else{redraw();updAll()}});
+ $$('[data-del]').forEach(el=>el.onclick=()=>{parcels=parcels.filter(x=>x.id!==el.dataset.del);save('windy.parcels',parcels);renderSheet()});
+ on('bkCopy','click',()=>cp($('bk').value));
+ on('bkLoad','click',()=>{try{const j=JSON.parse($('bk').value);if(j.turbines?.length)turbines=j.turbines;if(j.parcels)parcels=j.parcels;save('windy.turbines',turbines);save('windy.parcels',parcels);toast('Backup loaded');renderSheet()}catch(e){toast('That backup could not be read.',1)}});
 }
-showTab('site');setTimeout(()=>map.invalidateSize(),300);addEventListener('resize',()=>map.invalidateSize());
+updAll();redraw();
+setTimeout(()=>map.invalidateSize(),300);addEventListener('resize',()=>map.invalidateSize());
 }
 </script>
 </body>
