@@ -5,13 +5,14 @@ const PROF={
  IE:{name:'Ireland',cur:'€',sub:'c',exempt:true,exportDef:19.5,retailDef:30,exportNote:'19.5c Clean Export Guarantee rate paid by some Irish suppliers (late 2026), credited to the account holder at the meter.'},
  UK:{name:'UK',cur:'£',sub:'p',exempt:false,exportDef:13,retailDef:26,exportNote:'13p is the best open-to-all Smart Export Guarantee rate seen in late 2026; 26p is roughly the household price cap (Oct–Dec 2026). Farm business tariffs differ, so use your own bill.'}};
 const YEARS=20;
+const HOOK=window.__windyHook=window.__windyHook||{};
 const num=(v,d=0)=>{const n=Number(v);return isFinite(n)?n:d};
 const safeUrl=u=>{try{const x=new URL(String(u||''));return /^https?:$/.test(x.protocol)?x.href:''}catch(e){return''}};
 const load=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const EXAMPLE={id:'ex1',name:'Example 8 m / 10 kW (generic, not a real model)',rotor:8,hub:16,kw:10,lw:'',price:55000,curve:'3:0.2,4:0.7,5:1.3,6:2.3,7:3.7,8:5.5,9:7.8,10:10,25:10,25.1:0'};
 const cleanT=t=>({id:String(t&&t.id||'t'+Math.random().toString(36).slice(2)),name:String(t&&t.name||'Turbine').slice(0,120),rotor:num(t&&t.rotor,8),hub:num(t&&t.hub,16),kw:num(t&&t.kw,10),lw:t&&t.lw!==''&&t.lw!=null?num(t.lw,''):'',price:num(t&&t.price,0),curve:String(t&&t.curve||'').slice(0,2000)});
-const cleanP=p=>{const o={id:String(p.id||'p'+Date.now()),name:String(p.name||'').slice(0,200),url:safeUrl(p.url),notes:String(p.notes||'').slice(0,5000),status:['looking','contacted','offered','dead'].includes(p.status)?p.status:'looking',cc:p.cc==='UK'?'UK':'IE',tid:String(p.tid||''),saved:String(p.saved||'').slice(0,30)};
+const cleanP=p=>{const o={energy:p.energy==='solar'?'solar':'wind',solar:p.energy==='solar'&&HOOK.cleanSolar?HOOK.cleanSolar(p.solar):null,id:String(p.id||'p'+Date.now()),name:String(p.name||'').slice(0,200),url:safeUrl(p.url),notes:String(p.notes||'').slice(0,5000),status:['looking','contacted','offered','dead'].includes(p.status)?p.status:'looking',cc:p.cc==='UK'?'UK':'IE',tid:String(p.tid||''),saved:String(p.saved||'').slice(0,30)};
  o.cur=o.cc==='UK'?'£':'€';for(const k of['price','acres','p50','p90','mean','pay','pay90','ppa','nr','na'])o[k]=p[k]==null||p[k]===''?null:num(p[k],null);
  const pt=a=>Array.isArray(a)&&a.length===2&&a.every(x=>isFinite(+x))?[+a[0],+a[1]]:null;o.pin=pt(p.pin);o.boundary=Array.isArray(p.boundary)?p.boundary.map(pt).filter(Boolean).slice(0,200):[];return o};
 const cleanList=(a,f)=>Array.isArray(a)?a.filter(x=>x&&typeof x==='object').map(f):[];
@@ -130,6 +131,7 @@ $('bDone').onclick=()=>finishBound();
 function finishBound(){if(S.boundary.length&&S.boundary.length<3){toast('A boundary needs at least 3 corners.',1);return}setMode('turb');if(S.boundary.length>2)suggestSpot()}
 map.on('click',e=>{
  $('layers').classList.remove('open');
+ if(S.energy==='solar'&&HOOK.click&&HOOK.click(e))return;
  if(S.mode==='bound'){S.boundary.push([e.latlng.lat,e.latlng.lng]);redraw();if(S.boundary.length>2)toast(`${areaAcres(S.boundary).toFixed(2)} acres · keep tapping corners, then Done`);return}
  setPin(e.latlng.lat,e.latlng.lng);
 });
@@ -160,7 +162,8 @@ async function setPin(lat,lon){
  const seq=++pinSeq;S.pin=[lat,lon];S.elev=S.expo=S.terr=S.wind=S.osm=S.gwa=null;S._st=null;
  if(!S.cc||!S.ccFor||Math.hypot(S.ccFor[0]-lat,S.ccFor[1]-lon)>0.05)S.cc=lon>-5.45&&!(lat<55.4&&lat>54&&lon<-5.4)?'UK':null;
  redraw();updAll();
- getCountry(lat,lon,seq);getTerrain(lat,lon,seq);getOsm(lat,lon,seq);getWind(lat,lon,seq);getGwa(lat,lon,seq);
+ getCountry(lat,lon,seq);getTerrain(lat,lon,seq);getOsm(lat,lon,seq);
+ if(S.energy==='solar'){S.wind=null;HOOK.onPin&&HOOK.onPin(lat,lon,seq)}else{getWind(lat,lon,seq);getGwa(lat,lon,seq)}
 }
 const live=seq=>seq===pinSeq;
 async function getCountry(lat,lon,seq){
@@ -333,7 +336,8 @@ function verdict(ck,st,m){
 const cnIcon=(i,first)=>L.divIcon({className:'',html:`<div class="cn${first?' first':''}">${i}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
 const tbIcon=L.divIcon({className:'',html:'<div class="tb"></div>',iconSize:[30,30],iconAnchor:[15,15]});
 function redraw(){
- draw.clearLayers();const t=T(),H=tip(t),b=S.boundary;
+ draw.clearLayers();
+ if(S.energy==='solar'&&HOOK.redraw){HOOK.redraw(draw);return}const t=T(),H=tip(t),b=S.boundary;
  if(b.length>2&&S.mode!=='bound'){
   L.polygon(b,{color:'#c8371e',weight:3,fillOpacity:0.05,interactive:false}).addTo(draw);
   const z=zoneCells();if(z&&z.cells.length){const h=z.step/2;
@@ -368,6 +372,7 @@ const payC=y=>!isFinite(y)?'r':y<10?'g':y<18?'a':'r';
 /* =============== cards & chip =============== */
 let sheetKey=null,sheetTab=null;
 function updAll(){
+ if(S.energy==='solar'&&HOOK.cards){HOOK.cards();if(sheetKey)renderSheet();return}
  const st=windStats(),ck=checks(),m=money(st),t=T(),v=verdict(ck,st,m),e=E();
  const nr=ck.filter(x=>x.c==='r').length,na=ck.filter(x=>x.c==='a').length;
  const pay=m?(+e.price?m.cPay:m.tPay):null,pay90=m?(+e.price?m.cPay90:m.tPay90):null;
@@ -383,7 +388,7 @@ function updAll(){
  $('cards').innerHTML=cards.map(([k,n,c,h,s,x])=>`<button class="card glass e${c}" data-c="${k}"><small>${n}</small><strong>${h}</strong><span>${s}</span>${x}</button>`).join('');
  if(sheetKey)renderSheet();
 }
-$('cards').onclick=e=>{const c=e.target.closest('[data-c]');if(c)openSheet(c.dataset.c==='verdict'?'rules':c.dataset.c)};
+$('cards').onclick=e=>{const c=e.target.closest('[data-c]');if(c)openSheet(c.dataset.c==='verdict'?'rules':c.dataset.c==='sverdict'?'schecks':c.dataset.c)};
 let ty0=null,tx0=null;$('cards').addEventListener('touchstart',e=>{ty0=e.touches[0].clientY;tx0=e.touches[0].clientX},{passive:true});
 $('cards').addEventListener('touchend',e=>{if(ty0==null)return;const dy=e.changedTouches[0].clientY-ty0,dx=Math.abs(e.changedTouches[0].clientX-tx0);if(dy>50&&dx<40)setCards(false);ty0=null},{passive:true});
 const setCards=on=>{document.body.classList.toggle('nocards',!on);$('cardsTog').textContent=on?'Hide cards':'Show cards';save('windy.cards',on)};
@@ -395,10 +400,12 @@ function openSheet(k,tab){sheetKey=k;if(tab)sheetTab=tab;else if(k==='menu'&&!sh
 
 /* =============== sheet =============== */
 const TITLES={site:'Site',wind:'Wind',rules:'Checks',money:'Payback',turb:'Turbines',menu:'Menu'};
-const MENU=[['saved','Saved'],['compare','Compare'],['data','Wind data'],['turbs','Turbines']];
+const MENU=[['saved','Saved'],['compare','Compare'],['data','Wind data'],['turbs','Turbines'],['panels','Panels']];
 let cmpSort='pay';
 function renderSheet(){
- const k=sheetKey,st=windStats(),t=T(),e=E(),pr=P();let h='';
+ const k=sheetKey;
+ if(HOOK.sheet){const r=HOOK.sheet(k,k==='menu'?sheetTab:k);if(r){$('sheetTitle').textContent=r.title;$('sheetTabs').innerHTML=k==='menu'?MENU.map(([kk,n])=>`<button data-tab="${kk}" class="${sheetTab===kk?'on':''}">${n}</button>`).join(''):'';$('sheetBody').innerHTML=r.html;bind();HOOK.bind&&HOOK.bind();return}}
+ const st=windStats(),t=T(),e=E(),pr=P();let h='';
  $('sheetTitle').textContent=k==='wind'&&S.windYears?`Wind (${S.windYears})`:TITLES[k];
  $('sheetTabs').innerHTML=k==='menu'?MENU.map(([kk,n])=>`<button data-tab="${kk}" class="${sheetTab===kk?'on':''}">${n}</button>`).join(''):'';
  const tab=k==='menu'?sheetTab:k;
@@ -445,7 +452,7 @@ function renderSheet(){
   <p class="mute">Tip height ${tip(t).toFixed(1)} m ${tip(t)>RULES.maxTip||+t.rotor>RULES.maxRotor||tip(t)-t.rotor<RULES.minClear?'<b style="color:var(--bad)">· outside the Irish exemption</b>':'· within the Irish exemption'}</p>
   <div class="row"><button class="pri" id="tSave">Save changes</button><button id="tNew">Add new</button><button id="tDel">Delete</button></div></div>
   <p class="mute">The example turbine uses a generic curve worked out from an 8 m rotor. Replace it with the manufacturer's data sheet.</p>`;
- if(tab==='saved')h=`${parcels.length?parcels.map(p=>`<div class="box"><b>${esc(p.name||'Unnamed')}</b> <span class="mute">· ${esc(p.status)} · ${esc(p.cc||'')}</span><br><span class="mute">${p.p50?(p.p50/1000).toFixed(1)+' MWh/yr · ':''}${p.mean?p.mean.toFixed(1)+' m/s · ':''}${p.price?esc(p.cur||'')+(+p.price).toLocaleString():''}${p.pay?' · payback '+yrsTxt(p.pay):''}</span>${safeUrl(p.url)?`<br><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">Listing</a>`:''}
+ if(tab==='saved')h=`${parcels.length?parcels.map(p=>`<div class="box"><b>${esc(p.name||'Unnamed')}</b> <span class="mute">· ${esc(p.status)} · ${esc(p.cc||'')}${p.energy==='solar'?' · solar':' · wind'}</span><br><span class="mute">${p.p50?(p.p50/1000).toFixed(1)+' MWh/yr · ':''}${p.mean?p.mean.toFixed(1)+' m/s · ':''}${p.price?esc(p.cur||'')+(+p.price).toLocaleString():''}${p.pay?' · payback '+yrsTxt(p.pay):''}</span>${safeUrl(p.url)?`<br><a href="${esc(safeUrl(p.url))}" target="_blank" rel="noopener noreferrer">Listing</a>`:''}
    <div class="row"><button data-open="${esc(p.id)}">Open</button><button data-del="${esc(p.id)}">Delete</button></div></div>`).join(''):'<p>No parcels saved yet. Drop a pin, open the Site card and save.</p>'}
    <h3>Backup</h3><p class="mute">Saved data lives in this browser only. Copy it to move it to another device.</p><textarea id="bk" rows="3">${esc(JSON.stringify({turbines,parcels}))}</textarea><div class="row"><button id="bkCopy">Copy</button><button id="bkLoad">Load pasted backup</button></div>`;
  if(tab==='compare'){
@@ -453,7 +460,7 @@ function renderSheet(){
   const list=[...parcels].sort((a,b)=>keys[cmpSort][1](a)-keys[cmpSort][1](b));
   h=parcels.length?`<label>Rank by</label><select id="cmpSort">${Object.entries(keys).map(([kk,[n]])=>`<option value="${kk}"${kk===cmpSort?' selected':''}>${n}</option>`).join('')}</select>
    <table class="stack" style="margin-top:10px"><thead><tr><th>#</th><th>Parcel</th><th>Wind</th><th>MWh/yr</th><th>Payback</th><th>Bad yr</th><th>Price/ac</th><th>Flags</th></tr></thead><tbody>
-   ${list.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.name||'Unnamed')}</b><br><span class="mute">${esc(p.status)} · ${esc(p.cc||'')}</span></td><td>${p.mean?p.mean.toFixed(1)+' m/s':''}</td><td>${p.p50?(p.p50/1000).toFixed(1):''}</td><td>${p.pay!=null?yrsTxt(p.pay):''}</td><td>${p.pay90!=null?yrsTxt(p.pay90):''}</td><td>${p.ppa?esc(p.cur||'')+Math.round(p.ppa).toLocaleString():''}</td><td><span class="dot r"></span>${p.nr||0}<span class="dot a"></span>${p.na||0}</td></tr>`).join('')}</tbody></table>
+   ${list.map((p,i)=>`<tr><td>${i+1}</td><td><b>${esc(p.name||'Unnamed')}</b><br><span class="mute">${esc(p.status)} · ${esc(p.cc||'')}${p.energy==='solar'?' · solar':' · wind'}</span></td><td>${p.mean?p.mean.toFixed(1)+' m/s':''}</td><td>${p.p50?(p.p50/1000).toFixed(1):''}</td><td>${p.pay!=null?yrsTxt(p.pay):''}</td><td>${p.pay90!=null?yrsTxt(p.pay90):''}</td><td>${p.ppa?esc(p.cur||'')+Math.round(p.ppa).toLocaleString():''}</td><td><span class="dot r"></span>${p.nr||0}<span class="dot a"></span>${p.na||0}</td></tr>`).join('')}</tbody></table>
    <p class="mute">Figures are from when each parcel was last saved. Open and re-save a parcel to refresh it.</p>`:'<p>Save a few parcels first, then compare them here.</p>'}
  if(tab==='data'){
   h=`<div class="box"><b>Built in: Ireland & UK</b><br><span class="mute">${BI?`Global Wind Atlas mean wind speed at ${BI.heights.join(', ')} m, 250 m detail. Loads automatically for any pin in Ireland or the UK.`:'Not found. Upload wind_index.json and the three wind_…m.dat files next to index.html in your repo.'}</span></div>
@@ -470,7 +477,7 @@ $('sheetTabs').onclick=e=>{const k=e.target.dataset.tab;if(k){sheetTab=k;renderS
 function parcelRecord(){const st=windStats(),m=money(st),ck=checks(),e=E();
  return cleanP({id:S.parcelId||('p'+Date.now()),name:S.name,url:S.url,notes:S.notes,status:S.status,pin:S.pin,boundary:S.boundary,cc:S.cc||'IE',cur:P().cur,price:e.price,acres:e.acres,tid:S.tid,
   p50:st?.p50,p90:st?.p90,mean:st?.mean,pay:m?(+e.price?m.cPay:m.tPay):null,pay90:m?(+e.price?m.cPay90:m.tPay90):null,ppa:(+e.price&&+e.acres)?e.price/e.acres:null,
-  nr:ck.filter(x=>x.c==='r').length,na:ck.filter(x=>x.c==='a').length,saved:new Date().toLocaleDateString()})}
+  nr:ck.filter(x=>x.c==='r').length,na:ck.filter(x=>x.c==='a').length,saved:new Date().toLocaleDateString(),...(S.energy==='solar'&&HOOK.record?HOOK.record():{energy:'wind'})})}
 function bind(){
  const on=(id,ev,fn)=>{const el=$(id);if(el)el.addEventListener(ev,fn)};
  const cp=t=>{navigator.clipboard?.writeText(t).then(()=>toast('Copied')).catch(()=>toast(t))};
@@ -479,14 +486,14 @@ function bind(){
  on('pName','input',e=>S.name=e.target.value);on('pUrl','input',e=>S.url=e.target.value);on('pUrl','change',e=>{if(e.target.value&&!safeUrl(e.target.value))toast('Links must start with http:// or https:// to be saved.',1)});on('pNotes','input',e=>S.notes=e.target.value);on('pStatus','change',e=>S.status=e.target.value);
  on('pPrice','change',e=>{E().price=e.target.value;saveEcon();updAll()});on('pAcres','change',e=>{E().acres=e.target.value;saveEcon();updAll()});
  on('pSave','click',()=>{const rec=parcelRecord();const i=parcels.findIndex(p=>p.id===rec.id);if(i>=0)parcels[i]=rec;else parcels.push(rec);S.parcelId=rec.id;save('windy.parcels',parcels);toast('Parcel saved');renderSheet()});
- on('pNew','click',()=>{pinSeq++;Object.assign(S,{pin:null,boundary:[],parcelId:null,name:'',url:'',notes:'',status:'looking',elev:null,expo:null,terr:null,wind:null,osm:null,gwa:null,_st:null});E().price='';E().acres='';saveEcon();openSheet(null);redraw();updAll()});
+ on('pNew','click',()=>{pinSeq++;HOOK.reset&&HOOK.reset();Object.assign(S,{pin:null,boundary:[],parcelId:null,name:'',url:'',notes:'',status:'looking',elev:null,expo:null,terr:null,wind:null,osm:null,gwa:null,_st:null});E().price='';E().acres='';saveEcon();openSheet(null);redraw();updAll()});
  $$('[data-e]').forEach(el=>el.addEventListener('change',ev=>{E()[ev.target.dataset.e]=ev.target.value;saveEcon();S._st=null;updAll()}));
  on('tSel','change',ev=>{S.tid=ev.target.value;save('windy.tid',S.tid);S._st=null;if(S.prof&&S.elev!=='err')S.terr=terrainFactors(S.elev,S.prof,+T().hub||16);redraw();updAll()});
  on('tSave','click',()=>{const t=T();Object.assign(t,cleanT({id:t.id,name:$('tName').value,rotor:$('tRotor').value,hub:$('tHub').value,kw:$('tKw').value,lw:$('tLw').value,price:$('tPrice').value,curve:$('tCurve').value}));save('windy.turbines',turbines);S._st=null;if(S.prof&&S.elev!=='err')S.terr=terrainFactors(S.elev,S.prof,+t.hub||16);toast('Turbine saved');redraw();updAll()});
  on('tNew','click',()=>{const n=cleanT({...EXAMPLE,id:'t'+Date.now(),name:'New turbine'});turbines.push(n);S.tid=n.id;save('windy.turbines',turbines);save('windy.tid',S.tid);S._st=null;updAll()});
  on('tDel','click',()=>{if(turbines.length<2)return;turbines=turbines.filter(x=>x.id!==S.tid);S.tid=turbines[0].id;save('windy.turbines',turbines);S._st=null;redraw();updAll()});
  $$('[data-open]').forEach(el=>el.onclick=()=>{const p=parcels.find(x=>x.id===el.dataset.open);if(!p)return;
-  Object.assign(S,{parcelId:p.id,name:p.name,url:p.url,notes:p.notes,status:p.status,boundary:p.boundary||[],tid:p.tid||S.tid,cc:p.cc||S.cc});const e=econs[p.cc||'IE'];e.price=p.price;e.acres=p.acres;openSheet(null);
+  Object.assign(S,{parcelId:p.id,name:p.name,url:p.url,notes:p.notes,status:p.status,boundary:p.boundary||[],tid:p.tid||S.tid,cc:p.cc||S.cc});HOOK.setEnergy&&HOOK.setEnergy(p.energy||'wind',p.solar);const e=econs[p.cc||'IE'];e.price=p.price;e.acres=p.acres;openSheet(null);
   if(p.pin){map.setView(p.pin,16);setPin(...p.pin)}else{redraw();updAll()}});
  $$('[data-del]').forEach(el=>el.onclick=()=>{parcels=parcels.filter(x=>x.id!==el.dataset.del);save('windy.parcels',parcels);renderSheet()});
  on('cmpSort','change',ev=>{cmpSort=ev.target.value;renderSheet()});
@@ -500,4 +507,6 @@ function bind(){
 updAll();redraw();
 setTimeout(()=>map.invalidateSize(),300);addEventListener('resize',()=>map.invalidateSize());
 window.__windy={ITM,BNG,bngLetters,parseCoords,terrainFactors,S,windStats,map};
+Object.assign(HOOK,{S,map,draw,$,$$,toast,esc,num,proj,inside,lineDist,areaAcres,offset,D2R,E,P,PROF,setPin,live:sq=>sq===pinSeq,money0,yrsTxt,payC,fl,load,save,updAll,redraw,openSheet,renderSheet,setMode,getSheet:()=>({sheetKey,sheetTab}),saveEcon,parcelsRef:()=>parcels,ITM,BNG,bngLetters,RULES});
+HOOK.ready&&HOOK.ready();
 }
