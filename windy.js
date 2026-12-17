@@ -105,6 +105,7 @@ setLayer(curLayer);
 $('bLayers').onclick=()=>$('layers').classList.toggle('open');
 $('layers').onclick=e=>{const k=e.target.dataset.l;if(k){setLayer(k);$('layers').classList.remove('open')}};
 const draw=L.layerGroup().addTo(map);
+map.attributionControl.addAttribution('Data: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0) · Wind: Global Wind Atlas');
 
 /* =============== search =============== */
 $('q').addEventListener('keydown',async e=>{
