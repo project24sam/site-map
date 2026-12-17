@@ -91,12 +91,12 @@ function parseCoords(t){
  return null}
 
 /* =============== map =============== */
-const map=L.map('map',{zoomControl:false,preferCanvas:true}).setView([54,-5],6);
+const map=L.map('map',{zoomControl:false,preferCanvas:true,maxZoom:21}).setView([54,-5],6);
 const layers={
- topo:['Topo',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Topo © Esri'})],
- otm:['Contours+',L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)'})],
- sat:['Satellite',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Imagery © Esri'})],
- osm:['Street',L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'})]};
+ topo:['Topo',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Topo © Esri'})],
+ otm:['Contours+',L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:17,attribution:'© OpenStreetMap, SRTM | © OpenTopoMap (CC-BY-SA)'})],
+ sat:['Satellite',L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:21,maxNativeZoom:19,attribution:'Imagery © Esri'})],
+ osm:['Street',L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:21,maxNativeZoom:19,attribution:'© OpenStreetMap'})]};
 let curLayer=load('windy.layer','topo');if(!layers[curLayer])curLayer='topo';
 let tileFails=0;
 Object.entries(layers).forEach(([k,[n,l]])=>{l.on('tileerror',()=>{if(++tileFails===6)toast(k==='otm'||k==='osm'?n+' refuses this page here. Try Topo or Satellite.':'Map tiles are not loading. Check your connection.',1)});l.on('load',()=>tileFails=0)});
@@ -507,6 +507,6 @@ function bind(){
 updAll();redraw();
 setTimeout(()=>map.invalidateSize(),300);addEventListener('resize',()=>map.invalidateSize());
 window.__windy={ITM,BNG,bngLetters,parseCoords,terrainFactors,S,windStats,map};
-Object.assign(HOOK,{S,map,draw,$,$$,toast,esc,num,proj,inside,lineDist,areaAcres,offset,D2R,E,P,PROF,setPin,live:sq=>sq===pinSeq,money0,yrsTxt,payC,fl,load,save,updAll,redraw,openSheet,renderSheet,setMode,getSheet:()=>({sheetKey,sheetTab}),saveEcon,parcelsRef:()=>parcels,ITM,BNG,bngLetters,RULES});
+Object.assign(HOOK,{S,map,draw,$,$$,toast,esc,num,proj,inside,lineDist,areaAcres,offset,D2R,E,P,PROF,setPin,live:sq=>sq===pinSeq,money0,yrsTxt,payC,fl,load,save,updAll,redraw,openSheet,renderSheet,setMode,getSheet:()=>({sheetKey,sheetTab}),setLayer,curLayer:()=>curLayer,saveEcon,parcelsRef:()=>parcels,ITM,BNG,bngLetters,RULES});
 HOOK.ready&&HOOK.ready();
 }

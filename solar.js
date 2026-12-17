@@ -60,7 +60,10 @@ H.ready=()=>{
  H.reset=()=>{S.sol={...blank(),farm:S.sol.farm,pid:S.sol.pid,site:S.sol.site};saveSol();drawing=null;cache=null;ui()};
  $('sAdd').onclick=()=>{const m=$('sMenu');m.style.display=m.style.display==='flex'?'none':'flex'};
  const HINT={roof:'Tap the corners of ONE roof slope (the side facing the sun). Satellite view helps.',flat:'Tap the corners of the flat roof',ground:'Tap the corners of the ground area',fence:'Tap along the fence line (2 or more points)',wall:'Tap the two ends of the wall, along its base',ob:'Tap where the house, shed or trees are'};
- $('sMenu').onclick=e=>{const k=e.target.dataset.add;if(!k)return;drawing={kind:k,pts:[]};map.doubleClickZoom.disable();ui();redraw();toast(HINT[k])};
+ $('sMenu').onclick=e=>{const k=e.target.dataset.add;if(!k)return;drawing={kind:k,pts:[]};map.doubleClickZoom.disable();ui();
+  let note='';if(['roof','flat','wall'].includes(k)&&H.curLayer()!=='sat'){H.setLayer('sat');note=' (switched to Satellite)'}
+  const zMin=k==='ground'||k==='fence'?17:19;if(map.getZoom()<zMin)map.setView(map.getCenter(),zMin);
+  redraw();toast(HINT[k]+note)};
  $('sUndo').onclick=()=>{if(drawing){drawing.pts.pop();redraw()}};
  $('sCancel').onclick=()=>{drawing=null;map.doubleClickZoom.enable();ui();redraw()};
  $('sDone').onclick=finish;
